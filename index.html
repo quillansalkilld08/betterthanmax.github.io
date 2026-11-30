@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steven — Red City</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Noto+Sans+JP:wght@700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ominous, deadpan, a little smug — a dossier leaked from a dystopian megacity
+   IDEA: an interactive project directory where every record is a skyscraper in a red fogged city
+   PICTURE: full-screen Three.js city; five hero towers, searchlights, rain, flicker
+   COLOUR and TYPE: blood red #ff2a2a on near-black #0b0103, pale rose ink; Chakra Petch + Noto Sans JP
+   LAYOUT: canvas fills the screen; header bar, dossier panel bottom-left, tour card bottom-centre */
+:root{color-scheme:dark;--bg:#0b0103;--ink:#f6dede;--dim:#b98686;--red:#ff2a2a;--deep:#5a0006;--panel:rgba(16,2,5,.74);--line:rgba(255,42,42,.38)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Chakra Petch",system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:radial-gradient(ellipse at 50% 70%,#3a0509,#0b0103 70%)}
+#c.drag{cursor:grabbing}
+.scan,.vig{position:fixed;inset:0;pointer-events:none}
+.scan{background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+.vig{background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%)}
+header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px max(3vw,16px);background:linear-gradient(rgba(8,0,2,.85),transparent);z-index:3}
+.brand{font-weight:700;font-size:20px;letter-spacing:.02em;display:flex;align-items:baseline;gap:10px}
+.brand .jp{font-family:"Noto Sans JP",sans-serif;color:var(--red);font-size:17px;text-shadow:0 0 12px rgba(255,42,42,.7)}
+.dot{width:10px;height:10px;background:var(--red);box-shadow:0 0 12px var(--red);align-self:center;animation:blink 1.6s steps(2) infinite}
+@keyframes blink{50%{opacity:.15}}
+button{font:inherit;color:var(--ink);background:rgba(40,4,8,.6);border:1px solid var(--line);min-height:44px;padding:8px 16px;cursor:pointer;transition:background .2s,border-color .2s}
+button:hover{background:rgba(120,8,16,.55);border-color:var(--red)}
+button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.primary{background:var(--red);color:#140002;border-color:var(--red);font-weight:700}
+.primary:hover{background:#ff5a4f}
+.panel{position:fixed;z-index:3;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 0 40px rgba(255,20,20,.15),inset 0 0 30px rgba(255,20,20,.06)}
+.panel::before{content:"";position:absolute;top:-1px;left:-1px;width:18px;height:18px;border-top:2px solid var(--red);border-left:2px solid var(--red)}
+.panel::after{content:"";position:absolute;bottom:-1px;right:-1px;width:18px;height:18px;border-bottom:2px solid var(--red);border-right:2px solid var(--red)}
+#hero{left:max(3vw,16px);bottom:max(3vh,16px);width:min(440px,calc(100vw - 32px));padding:24px 24px 20px;max-height:calc(100vh - 100px);overflow:auto}
+.kicker{color:var(--red);font-size:14px;margin:0 0 4px}
+h1{font-size:clamp(32px,4.4vw,46px);line-height:1.05;margin:0 0 10px;text-wrap:balance;text-shadow:0 0 22px rgba(255,42,42,.45)}
+#hero p{margin:0 0 16px;color:var(--dim)}
+#hero p b{color:var(--ink);font-weight:600}
+.recs{list-style:none;margin:0 0 18px;padding:0;border-top:1px solid var(--line)}
+.recs button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:10px 4px}
+.recs button:hover{background:rgba(255,42,42,.1)}
+.recs .n{color:var(--red);font-size:13px;flex:none}
+.recs .t{font-weight:600}
+.recs .s{color:var(--dim);font-weight:400}
+.recs .lock .t{color:var(--dim);letter-spacing:.08em}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#tour{left:50%;bottom:max(3vh,16px);transform:translateX(-50%);width:min(560px,calc(100vw - 32px));padding:20px 22px;text-align:center}
+#tour[hidden],#hero[hidden]{display:none}
+#tc{color:var(--red);font-size:14px;margin:0}
+#tt{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:4px 0 2px;text-shadow:0 0 22px rgba(255,42,42,.5)}
+#ts{color:var(--ink);margin:0}
+#tl{color:var(--dim);margin:4px 0 14px;font-size:15px}
+#tour .row{justify-content:center}
+.hint{position:fixed;right:max(3vw,16px);bottom:max(3vh,16px);z-index:2;color:var(--dim);font-size:13px;text-align:right;pointer-events:none}
+#err{position:fixed;top:72px;left:max(3vw,16px);z-index:3;color:var(--dim);font-size:14px}
+@media(max-width:900px){.hint{display:none}}
+@media(max-width:600px){
+  #hero{padding:18px 18px 16px;bottom:12px;left:12px;width:calc(100vw - 24px);max-height:58vh}
+  #hero p{font-size:15px}
+  #tour{bottom:12px;padding:16px}
+  .brand{font-size:17px}
+}
+@media(prefers-reduced-motion:reduce){.dot{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A red cyberpunk city with five towers, one for each record. Drag to look around."></canvas>
+<div class="scan"></div><div class="vig"></div>
+
+<header>
+  <div class="brand"><span class="dot"></span>STEVEN <span class="jp">姜龍飛</span></div>
+  <button id="snd" aria-pressed="false">Sound off</button>
+</header>
+
+<section id="hero" class="panel">
+  <p class="kicker">Subject file · Tokyo</p>
+  <h1>Interactive Dossier</h1>
+  <p><b>Steven, 姜龍飛.</b> Law, University of Tokyo. Five structures stand in the red city. Each one holds a record. Pick one, or walk in and look around.</p>
+  <ul class="recs" id="recs"></ul>
+  <div class="row">
+    <button class="primary" id="go">Enter the city</button>
+    <button id="feat">Featured: Todai</button>
+  </div>
+</section>
+
+<section id="tour" class="panel" hidden aria-live="polite">
+  <p id="tc"></p>
+  <h2 id="tt"></h2>
+  <p id="ts"></p>
+  <p id="tl"></p>
+  <div class="row">
+    <button id="prev" aria-label="Previous record">← Prev</button>
+    <button id="next" aria-label="Next record">Next →</button>
+    <button id="exit">Exit (Esc)</button>
+  </div>
+</section>
+
+<div class="hint">Drag to look around · click a tower · ← → to move</div>
+<div id="err" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const RECS=[
+  {title:"1510 SAT SCORE",sub:"",line:"Out of 1600. The setback tower climbs in three tiers.",tag:"1510"},
+  {title:"TODAI",sub:"(better than columbia)",line:"The University of Tokyo. A red gate guards the ziggurat.",tag:"東大"},
+  {title:"G30 LAW god",sub:"",line:"An inverted crown, and a halo that never stops turning.",tag:"G30"},
+  {title:"183cm",sub:"(6 foot tall)",line:"The tallest structure in the city: 183 units. Six rings, one per foot.",tag:"183"},
+  {title:"██████",sub:"CLASSIFIED",line:"The fifth record is pending clearance.",tag:"???",locked:true}
+];
+const $=id=>document.getElementById(id);
+const hero=$('hero'),tour=$('tour');
+$('recs').innerHTML=RECS.map((r,i)=>`<li><button data-i="${i}" class="${r.locked?'lock':''}"><span><span class="t">${r.title}</span> <span class="s">${r.sub}</span></span><span class="n">${i+1} / 5</span></button></li>`).join('');
+
+let mode='overview',idx=0,yaw=0,pitch=0;
+function show(i){
+  idx=(i+RECS.length)%RECS.length;mode='tour';yaw=0;pitch=0;
+  const r=RECS[idx];
+  $('tc').textContent=`Record ${idx+1} of ${RECS.length}`;
+  $('tt').textContent=r.title;$('ts').textContent=r.sub;$('ts').hidden=!r.sub;$('tl').textContent=r.line;
+  hero.hidden=true;tour.hidden=false;
+}
+function exitTour(){mode='overview';yaw=0;pitch=0;tour.hidden=true;hero.hidden=false}
+$('recs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i)});
+$('go').onclick=()=>show(0);
+$('feat').onclick=()=>show(1);
+$('prev').onclick=()=>show(idx-1);
+$('next').onclick=()=>show(idx+1);
+$('exit').onclick=exitTour;
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&mode==='tour')exitTour();
+  else if(e.key==='ArrowRight')show(mode==='tour'?idx+1:0);
+  else if(e.key==='ArrowLeft')show(mode==='tour'?idx-1:RECS.length-1);
+});
+
+/* ---------- ominous drone ---------- */
+let actx=null,master=null;
+$('snd').onclick=()=>{
+  try{
+    if(!actx){
+      actx=new (window.AudioContext||window.webkitAudioContext)();
+      master=actx.createGain();master.gain.value=0;master.connect(actx.destination);
+      const lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=180;lp.Q.value=6;lp.connect(master);
+      [41.2,41.6,61.7,82.4].forEach((f,k)=>{const o=actx.createOscillator();o.type=k<2?'sawtooth':'triangle';o.frequency.value=f;const g=actx.createGain();g.gain.value=k<2?.5:.18;o.connect(g);g.connect(lp);o.start()});
+      const lfo=actx.createOscillator(),lg=actx.createGain();lfo.frequency.value=.07;lg.gain.value=120;lfo.connect(lg);lg.connect(lp.frequency);lfo.start();
+    }
+    const on=$('snd').getAttribute('aria-pressed')!=='true';
+    actx.resume();
+    master.gain.setTargetAtTime(on?.16:0,actx.currentTime,.6);
+    $('snd').setAttribute('aria-pressed',on);$('snd').textContent=on?'Sound on':'Sound off';
+  }catch(err){$('snd').textContent='Sound unavailable'}
+};
+
+/* ---------- the city ---------- */
+function fail(msg){const e=$('err');e.hidden=false;e.textContent=msg}
+if(!window.THREE){fail('The 3D city could not load here. The dossier still works.')}
+else{
+const fontsReady=Promise.race([document.fonts?document.fonts.ready:Promise.resolve(),new Promise(r=>setTimeout(r,1500))]);
+fontsReady.then(()=>{try{build()}catch(err){fail('The 3D city could not start on this device. The dossier still works.')}});
+}
+
+function build(){
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0d0204);
+scene.fog=new THREE.FogExp2(0x1a0306,0.0042);
+const camera=new THREE.PerspectiveCamera(55,1,1,2000);
+camera.position.set(0,120,320);
+
+scene.add(new THREE.HemisphereLight(0x5a1420,0x050000,.9));
+const sun=new THREE.DirectionalLight(0xff4a3a,.5);sun.position.set(-100,200,80);scene.add(sun);
+
+function winTex(dense){
+  const c=document.createElement('canvas');c.width=64;c.height=128;const g=c.getContext('2d');
+  g.fillStyle='#000';g.fillRect(0,0,64,128);
+  for(let y=2;y<128;y+=4)for(let x=2;x<64;x+=4){
+    const r=Math.random();
+    if(r<dense){const v=r<.04?255:Math.floor(50+Math.random()*150);g.fillStyle=`rgb(${v},${v*.75|0},${v*.7|0})`;g.fillRect(x,y,2,2)}
+  }
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.NearestFilter;return t;
+}
+const flick=[];
+function towerMat(w,h){
+  const t=winTex(.38);t.repeat.set(Math.max(1,w/16),Math.max(1,h/32));
+  const m=new THREE.MeshStandardMaterial({color:0x14050a,emissive:0xff2b2b,emissiveMap:t,emissiveIntensity:1.3,roughness:.45,metalness:.7});
+  m.userData.base=1.3;flick.push(m);return m;
+}
+const edgeMat=new THREE.LineBasicMaterial({color:0xff2020,transparent:true,opacity:.55});
+const hot=new THREE.MeshStandardMaterial({color:0x3a0003,emissive:0xff1010,emissiveIntensity:1.1,roughness:.4,metalness:.5});
+const beaconMat=new THREE.MeshBasicMaterial({color:0xff3030});
+
+function add(group,geo,mat,x,y,z,edges=true){
+  const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);group.add(m);
+  if(edges){const l=new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeMat);l.position.copy(m.position);l.rotation.copy(m.rotation);group.add(l);m.userData.edge=l}
+  return m;
+}
+function block(g,w,h,d,x,y,z){return add(g,new THREE.BoxGeometry(w,h,d),towerMat(w,h),x,y+h/2,z)}
+const beacons=[];
+function beacon(g,y,s=2.2){const b=new THREE.Mesh(new THREE.SphereGeometry(s,12,12),beaconMat);b.position.y=y;g.add(b);beacons.push(b);return b}
+
+function label(r){
+  const c=document.createElement('canvas');c.width=1024;c.height=300;const g=c.getContext('2d');
+  let fs=120;g.font=`700 ${fs}px "Chakra Petch", sans-serif`;
+  while(g.measureText(r.title).width>960&&fs>40){fs-=6;g.font=`700 ${fs}px "Chakra Petch", sans-serif`}
+  g.textAlign='center';g.shadowColor='#ff1a1a';g.shadowBlur=30;g.fillStyle='#ffd6d6';
+  g.fillText(r.title,512,r.sub?140:180);
+  if(r.sub){g.font='600 64px "Chakra Petch", sans-serif';g.shadowBlur=18;g.fillStyle='#ff4a4a';g.fillText(r.sub,512,240)}
+  const t=new THREE.CanvasTexture(c);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,fog:false}));
+  s.scale.set(72,21,1);return s;
+}
+
+/* five hero towers */
+const SPOTS=[[-150,-10],[-75,25],[0,-35],[75,20],[150,-5]];
+const towers=[];
+const spin=[];
+const builders=[
+  g=>{ // 1510 SAT: setback tower
+    block(g,32,72,32,0,0,0);block(g,24,42,24,0,72,0);block(g,15,30,15,0,114,0);
+    add(g,new THREE.CylinderGeometry(.6,.6,26,6),hot,0,157,0,false);beacon(g,171);
+    [[-17,30],[17,60]].forEach(([x,y])=>add(g,new THREE.BoxGeometry(2,6,34),hot,x,y,0,false));
+    return 172;
+  },
+  g=>{ // TODAI: ziggurat behind a red gate
+    block(g,60,20,44,0,0,0);block(g,46,22,34,0,20,0);block(g,32,26,24,0,42,0);block(g,14,44,14,0,68,0);
+    beacon(g,116);
+    const gate=new THREE.MeshStandardMaterial({color:0x6a0005,emissive:0xff1a10,emissiveIntensity:1.8,roughness:.4,metalness:.3});
+    [-13,13].forEach(x=>add(g,new THREE.BoxGeometry(3.4,32,3.4),gate,x,16,40));
+    add(g,new THREE.BoxGeometry(34,3,4),gate,0,27,40);
+    add(g,new THREE.BoxGeometry(44,4,11),gate,0,34,40);
+    add(g,new THREE.BoxGeometry(36,2,8),gate,0,37.5,40,false);
+    const pl=new THREE.PointLight(0xff1a1a,4,90);pl.position.set(0,18,56);g.add(pl);
+    return 116;
+  },
+  g=>{ // G30 LAW god: spire, inverted crown, halo
+    block(g,20,120,20,0,0,0);
+    const crown=add(g,new THREE.ConeGeometry(17,28,4),hot,0,134,0);crown.rotation.set(Math.PI,Math.PI/4,0);crown.userData.edge.rotation.copy(crown.rotation);
+    const halo=new THREE.Mesh(new THREE.TorusGeometry(20,.9,10,80),beaconMat);halo.position.y=162;halo.rotation.x=Math.PI/2.3;g.add(halo);spin.push(halo);
+    beacon(g,162,2.8);
+    return 172;
+  },
+  g=>{ // 183cm: needle with a ring every foot
+    const geo=new THREE.CylinderGeometry(3,11,183,6);add(g,geo,towerMat(40,183),0,91.5,0);
+    for(let k=1;k<=6;k++){const y=k*30.5,r=11-8*(y/183)+3;const ring=new THREE.Mesh(new THREE.TorusGeometry(r,.55,8,48),beaconMat);ring.position.y=y;ring.rotation.x=Math.PI/2;g.add(ring)}
+    add(g,new THREE.CylinderGeometry(.5,.5,20,6),hot,0,193,0,false);beacon(g,204);
+    return 205;
+  },
+  g=>{ // CLASSIFIED: floating black cube
+    block(g,26,22,26,0,0,0);
+    const cubeMat=new THREE.MeshStandardMaterial({color:0x030001,roughness:.25,metalness:1});
+    const cube=add(g,new THREE.BoxGeometry(38,38,38),cubeMat,0,68,0);
+    cube.userData.edge.material=new THREE.LineBasicMaterial({color:0xff2020,transparent:true,opacity:.9});
+    spin.push(cube);g.userData.cube=cube;
+    return 100;
+  }
+];
+RECS.forEach((r,i)=>{
+  const g=new THREE.Group();const [x,z]=SPOTS[i];g.position.set(x,0,z);
+  const h=builders[i](g);
+  const s=label(r);s.position.y=h+18;g.add(s);
+  const pl=new THREE.PointLight(0xff2020,2.2,110);pl.position.set(0,10,22);g.add(pl);
+  g.traverse(o=>{if(o.isMesh)o.userData.rec=i});
+  scene.add(g);towers.push({g,h,label:s});
+});
+
+/* searchlights */
+const beams=[];
+const beamMat=new THREE.MeshBasicMaterial({color:0xff2020,transparent:true,opacity:.06,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+[0,2,3].forEach((ti,k)=>{
+  const geo=new THREE.ConeGeometry(16,320,24,1,true);geo.translate(0,-160,0);
+  const beam=new THREE.Mesh(geo,beamMat);beam.rotation.x=Math.PI;
+  const pivot=new THREE.Group();pivot.position.set(SPOTS[ti][0],towers[ti].h-4,SPOTS[ti][1]);
+  pivot.add(beam);pivot.rotation.z=.32+k*.08;pivot.userData.sp=(k%2?-1:1)*(.12+k*.04);
+  scene.add(pivot);beams.push(pivot);
+});
+
+/* background megacity */
+const N=480,box=new THREE.BoxGeometry(1,1,1);
+const cityTex=winTex(.3);cityTex.repeat.set(2,6);
+const cityMat=new THREE.MeshStandardMaterial({color:0x0d0306,emissive:0xff2a2a,emissiveMap:cityTex,emissiveIntensity:.9,roughness:.6,metalness:.6});
+const city=new THREE.InstancedMesh(box,cityMat,N);const d=new THREE.Object3D();
+const camSpots=[];towers.forEach((T,i)=>[70,110].forEach(k=>camSpots.push([SPOTS[i][0],SPOTS[i][1]+T.h*.95+k])));
+const clearPath=(x,z,r)=>!(r>235&&r<375)&&!(r<375&&z>-80)&&camSpots.every(([cx,cz])=>Math.hypot(x-cx,z-cz)>60);
+for(let i=0;i<N;i++){
+  let a,r,tries=0;
+  do{a=Math.random()*Math.PI*2;r=200+Math.random()*420;tries++}while(!clearPath(Math.cos(a)*r,Math.sin(a)*r,r)&&tries<50);
+  const h=20+Math.random()**2*150,w=10+Math.random()*22;
+  d.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r);d.scale.set(w,h,w*(.7+Math.random()*.6));d.rotation.y=Math.random()*.3;d.updateMatrix();
+  city.setMatrixAt(i,d.matrix);
+}
+scene.add(city);
+
+/* ground */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),new THREE.MeshStandardMaterial({color:0x080102,roughness:.3,metalness:.85}));
+ground.rotation.x=-Math.PI/2;scene.add(ground);
+const grid=new THREE.GridHelper(1400,140,0xff2020,0x4a0a10);grid.position.y=.1;grid.material.transparent=true;grid.material.opacity=.45;scene.add(grid);
+
+/* red rain */
+const RN=reduce?0:3500,rp=new Float32Array(RN*3);
+for(let i=0;i<RN;i++){rp[i*3]=(Math.random()-.5)*700;rp[i*3+1]=Math.random()*320;rp[i*3+2]=(Math.random()-.5)*700}
+const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(rp,3));
+const rain=new THREE.Points(rg,new THREE.PointsMaterial({color:0xff6a6a,size:.9,transparent:true,opacity:.45,depthWrite:false}));
+scene.add(rain);
+
+/* input */
+let down=null,moved=0;
+canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};moved=0;canvas.classList.add('drag');canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{
+  if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;moved+=Math.abs(dx)+Math.abs(dy);
+  yaw-=dx*.005;pitch=Math.max(-.6,Math.min(.9,pitch+dy*.004));down={x:e.clientX,y:e.clientY};
+});
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();
+canvas.addEventListener('pointerup',e=>{
+  canvas.classList.remove('drag');down=null;
+  if(moved>6)return;
+  const r=canvas.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(ptr,camera);
+  const hit=ray.intersectObjects(towers.map(t=>t.g),true).find(h=>h.object.userData.rec!==undefined);
+  if(hit)show(hit.object.userData.rec);
+});
+canvas.addEventListener('pointercancel',()=>{down=null;canvas.classList.remove('drag')});
+
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<600?68:55;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+const want=new THREE.Vector3(),look=new THREE.Vector3(0,60,0),wantLook=new THREE.Vector3();
+const clock=new THREE.Clock();
+function tick(){
+  const t=clock.getElapsedTime(),narrow=innerWidth<600;
+  if(mode==='overview'){
+    const a=(reduce?0:t*.035)+yaw,R=narrow?330:270;
+    want.set(Math.sin(a)*R,105+pitch*90,Math.cos(a)*R);wantLook.set(0,65,0);
+  }else{
+    const T=towers[idx],p=T.g.position,a=yaw,D=T.h*.95+(narrow?110:70);
+    want.set(p.x+Math.sin(a)*D,T.h*.3+pitch*70,p.z+Math.cos(a)*D);wantLook.set(p.x,T.h*.36,p.z);
+  }
+  camera.position.lerp(want,.045);look.lerp(wantLook,.06);camera.lookAt(look);
+
+  towers.forEach((T,i)=>{T.label.material.opacity=mode==='tour'&&i!==idx?.25:1});
+  if(!reduce){
+    spin.forEach((o,k)=>{o.rotation.z+=.004;o.rotation.y+=.006;if(o.userData.edge){o.userData.edge.rotation.copy(o.rotation)}});
+    const cube=towers[4].g.userData.cube;cube.position.y=68+Math.sin(t*.8)*4;cube.userData.edge.position.copy(cube.position);
+    cube.userData.edge.material.opacity=Math.random()<.06?.1:.9;
+    beams.forEach(b=>b.rotation.y=t*b.userData.sp);
+    beacons.forEach((b,k)=>b.scale.setScalar(.6+.6*(Math.sin(t*3+k)>.2?1:.2)));
+    for(let i=0;i<RN;i++){let y=rp[i*3+1]-2.4;if(y<0)y+=320;rp[i*3+1]=y}
+    rg.attributes.position.needsUpdate=true;
+    if(Math.random()<.025){const m=flick[Math.random()*flick.length|0];m.userData.f=4+Math.random()*10|0}
+    flick.forEach(m=>{if(m.userData.f>0){m.userData.f--;m.emissiveIntensity=.2}else m.emissiveIntensity=m.userData.base});
+  }
+  renderer.render(scene,camera);
+  requestAnimationFrame(tick);
+}
+tick();
+}
+}
+</script>
+</body>
+</html>
